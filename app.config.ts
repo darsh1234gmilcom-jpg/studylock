@@ -58,7 +58,6 @@ const config: ExpoConfig = {
     },
   },
   orientation: "portrait",
-  icon: "./assets/images/icon.png",
   scheme: env.scheme,
   userInterfaceStyle: "automatic",
   ios: {
@@ -69,9 +68,6 @@ const config: ExpoConfig = {
     },
   },
   android: {
-    adaptiveIcon: {
-      backgroundColor: "#E6F4FE",
-    },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
     permissions: ["POST_NOTIFICATIONS"],
