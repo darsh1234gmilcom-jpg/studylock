@@ -54,28 +54,28 @@ export const ReviveOnCrashModal: React.FC<ReviveOnCrashModalProps> = ({
   const [secondsLeft, setSecondsLeft] = useState<number>(15);
   const [quizOpen, setQuizOpen] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!visible) {
+  const [previousVisible, setPreviousVisible] = useState(visible);
+  if (visible !== previousVisible) {
+    setPreviousVisible(visible);
+    if (visible) {
+      setQuestionIndex((prev) => (prev + 1) % REVIVE_QUESTIONS.length);
+    } else {
       setQuizOpen(false);
       setFeedback(null);
       setSecondsLeft(15);
-      return;
     }
-    setQuestionIndex((prev) => (prev + 1) % REVIVE_QUESTIONS.length);
-  }, [visible]);
+  }
 
   useEffect(() => {
     if (!visible || !quizOpen) return;
-
-    if (secondsLeft <= 0) {
-      setFeedback("انتهى الوقت! يمكنك المحاولة بالمفاتيح أو بدء جولة جديدة.");
-      setQuizOpen(false);
-      return;
-    }
-
     const timer = setTimeout(() => {
-      setSecondsLeft((prev) => prev - 1);
+      if (secondsLeft <= 1) {
+        setSecondsLeft(0);
+        setFeedback("انتهى الوقت! يمكنك المحاولة بالمفاتيح أو بدء جولة جديدة.");
+        setQuizOpen(false);
+      } else {
+        setSecondsLeft((prev) => prev - 1);
+      }
     }, 1000);
 
     return () => clearTimeout(timer);

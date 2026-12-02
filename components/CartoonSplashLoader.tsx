@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Animated,
   Modal,
@@ -18,8 +18,8 @@ export const CartoonSplashLoader: React.FC<CartoonSplashLoaderProps> = ({
   label = "جاري تجهيز ملاهي Mo7dy...",
   progress,
 }) => {
-  const bounceAnim = useRef(new Animated.Value(0)).current;
-  const barAnim = useRef(new Animated.Value(0.15)).current;
+  const [bounceAnim] = useState(() => new Animated.Value(0));
+  const [barAnim] = useState(() => new Animated.Value(0.15));
 
   useEffect(() => {
     if (!visible) return;

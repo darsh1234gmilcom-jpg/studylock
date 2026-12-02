@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Dimensions,
@@ -46,33 +46,40 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
   const [actionPose, setActionPose] = useState<"run" | "jump" | "slide">("run");
   const [onTrainRoof, setOnTrainRoof] = useState<boolean>(false);
   const [obstacles, setObstacles] = useState<TrackObstacle[]>([]);
+  const laneRef = useRef<LaneIndex>(1);
+  const poseRef = useRef<"run" | "jump" | "slide">("run");
+  const trainRoofRef = useRef(false);
 
-  const limbSwing = useRef(new Animated.Value(0)).current;
-  const jumpHeight = useRef(new Animated.Value(0)).current;
-  const slideScale = useRef(new Animated.Value(1)).current;
-  const slideOffset = useRef(new Animated.Value(0)).current;
-  const laneTranslation = useRef(new Animated.Value(0)).current;
-  const parkScroll = useRef(new Animated.Value(0)).current;
-  const runBob = useRef(new Animated.Value(0)).current;
+  const [limbSwing] = useState(() => new Animated.Value(0));
+  const [jumpHeight] = useState(() => new Animated.Value(0));
+  const [slideScale] = useState(() => new Animated.Value(1));
+  const [slideOffset] = useState(() => new Animated.Value(0));
+  const [laneTranslation] = useState(() => new Animated.Value(0));
+  const [parkScroll] = useState(() => new Animated.Value(0));
+  const [runBob] = useState(() => new Animated.Value(0));
 
-  const laneRef = useRef<LaneIndex>(lane);
-  laneRef.current = lane;
-  const poseRef = useRef(actionPose);
-  poseRef.current = actionPose;
-  const onTrainRef = useRef<boolean>(onTrainRoof);
-  onTrainRef.current = onTrainRoof;
+  const setPose = useCallback((pose: "run" | "jump" | "slide") => {
+    setActionPose(pose);
+  }, []);
+
+  const setTrainRoof = useCallback((onRoof: boolean) => {
+    setOnTrainRoof(onRoof);
+  }, []);
 
   useEffect(() => {
-    if (!onTrainRoof) return;
-    const hasTrainInCurrentLane = obstacles.some(
-      (obstacle) =>
-        obstacle.kind === "train" &&
-        obstacle.lane === lane &&
-        obstacle.y >= 0.65 &&
-        obstacle.y <= 1.05,
-    );
-    if (!hasTrainInCurrentLane) setOnTrainRoof(false);
-  }, [lane, obstacles, onTrainRoof]);
+    laneRef.current = lane;
+    poseRef.current = actionPose;
+    trainRoofRef.current = onTrainRoof;
+  }, [actionPose, lane, onTrainRoof]);
+
+  useEffect(() => {
+    Animated.spring(laneTranslation, {
+      toValue: (lane - 1) * laneWidth,
+      speed: 30,
+      bounciness: 3,
+      useNativeDriver: true,
+    }).start();
+  }, [lane, laneTranslation, laneWidth]);
 
   useEffect(() => {
     if (!isRunning) {
@@ -128,43 +135,34 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
     };
   }, [isRunning, limbSwing, parkScroll, runBob]);
 
-  const moveLane = (delta: -1 | 1) => {
-    const nextLane = Math.max(
-      0,
-      Math.min(LANE_COUNT - 1, laneRef.current + delta),
-    ) as LaneIndex;
-    if (nextLane === laneRef.current) return;
-    laneRef.current = nextLane;
-    setLane(nextLane);
-    Animated.spring(laneTranslation, {
-      toValue: (nextLane - 1) * laneWidth,
-      speed: 30,
-      bounciness: 3,
-      useNativeDriver: true,
-    }).start();
-  };
+  const moveLane = useCallback((delta: -1 | 1) => {
+    setLane((currentLane) =>
+      Math.max(0, Math.min(LANE_COUNT - 1, currentLane + delta)) as LaneIndex,
+    );
+  }, []);
 
-  const triggerJump = () => {
-    if (poseRef.current !== "run") return;
-    setActionPose("jump");
+  const triggerJump = useCallback(() => {
+    if (actionPose !== "run") return;
+    setPose("jump");
+    const isOnRoof = onTrainRoof;
     Animated.sequence([
       Animated.timing(jumpHeight, {
-        toValue: onTrainRef.current ? -78 : -58,
+        toValue: isOnRoof ? -78 : -58,
         duration: 155,
         useNativeDriver: true,
       }),
       Animated.timing(jumpHeight, {
-        toValue: onTrainRef.current ? -24 : 0,
+        toValue: isOnRoof ? -24 : 0,
         duration: 255,
         useNativeDriver: true,
       }),
-    ]).start(() => setActionPose("run"));
-  };
+    ]).start(() => setPose("run"));
+  }, [actionPose, jumpHeight, onTrainRoof, setPose]);
 
-  const triggerSlide = () => {
-    if (poseRef.current !== "run") return;
-    if (onTrainRef.current) setOnTrainRoof(false);
-    setActionPose("slide");
+  const triggerSlide = useCallback(() => {
+    if (actionPose !== "run") return;
+    if (onTrainRoof) setTrainRoof(false);
+    setPose("slide");
     Animated.sequence([
       Animated.timing(slideOffset, {
         toValue: 22,
@@ -187,8 +185,8 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
         duration: 130,
         useNativeDriver: true,
       }),
-    ]).start(() => setActionPose("run"));
-  };
+    ]).start(() => setPose("run"));
+  }, [actionPose, onTrainRoof, setPose, setTrainRoof, slideOffset, slideScale]);
 
   const panResponder = useMemo(
     () =>
@@ -209,7 +207,7 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
           }
         },
       }),
-    [],
+    [moveLane, triggerJump, triggerSlide],
   );
 
   useEffect(() => {
@@ -242,7 +240,7 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
               continue;
             }
             if (item.kind === "stairs") {
-              setOnTrainRoof(true);
+              setTrainRoof(true);
               stillOverTrain = true;
               continue;
             }
@@ -254,8 +252,8 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
               continue;
             }
             if (item.kind === "train") {
-              if (onTrainRef.current || poseRef.current === "jump") {
-                setOnTrainRoof(true);
+              if (trainRoofRef.current || poseRef.current === "jump") {
+                setTrainRoof(true);
                 stillOverTrain = true;
               } else {
                 onPlayerCrash();
@@ -264,7 +262,7 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
             }
             if (
               item.kind === "barrier" &&
-              !onTrainRef.current &&
+              !trainRoofRef.current &&
               poseRef.current !== "jump"
             ) {
               onPlayerCrash();
@@ -275,7 +273,7 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
           if (nextY < 1.1) nextList.push({ ...item, y: nextY });
         }
 
-        if (onTrainRef.current && !stillOverTrain) setOnTrainRoof(false);
+        if (trainRoofRef.current && !stillOverTrain) setTrainRoof(false);
 
         if (spawnCounter % 15 === 0) {
           const randomLane = Math.floor(Math.random() * LANE_COUNT) as LaneIndex;
@@ -300,7 +298,7 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
     }, 50);
 
     return () => clearInterval(tick);
-  }, [isRunning, onCollectKey, onCollectPoints, onPlayerCrash]);
+  }, [isRunning, onCollectKey, onCollectPoints, onPlayerCrash, setTrainRoof]);
 
   const ferrisSpin = parkScroll.interpolate({
     inputRange: [0, 1],

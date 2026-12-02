@@ -52,6 +52,11 @@ function formatElapsedTime(totalSeconds: number): string {
   return `${mm}:${ss}`;
 }
 
+function configureMusicPlayer(player: ReturnType<typeof useAudioPlayer>): void {
+  player.loop = true;
+  player.volume = 0.65;
+}
+
 export const Mo7dyAmusementScreen: React.FC = () => {
   const [isSplashVisible, setIsSplashVisible] = useState<boolean>(true);
   const [isRunning, setIsRunning] = useState<boolean>(true);
@@ -101,8 +106,7 @@ export const Mo7dyAmusementScreen: React.FC = () => {
           ? require("../assets/audio/tab_leh_bahebak.mp3")
           : require("../assets/audio/song_two.mp3"),
       );
-      musicPlayer.loop = true;
-      musicPlayer.volume = 0.65;
+      configureMusicPlayer(musicPlayer);
       musicPlayer.play();
     } catch {
       // لا توقف الجولة إذا تعذر تشغيل الصوت على جهاز غير مدعوم.

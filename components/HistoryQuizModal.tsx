@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Modal,
   StyleSheet,
@@ -62,17 +62,26 @@ export const HistoryQuizModal: React.FC<HistoryQuizModalProps> = ({
   onPassed,
   onClose,
 }) => {
+  return (
+    <Modal visible={visible} transparent animationType="fade">
+      {visible ? (
+        <HistoryQuizContent
+          targetCharacterName={targetCharacterName}
+          requiredCorrectAnswers={requiredCorrectAnswers}
+          onPassed={onPassed}
+          onClose={onClose}
+        />
+      ) : null}
+    </Modal>
+  );
+};
+
+const HistoryQuizContent: React.FC<
+  Omit<HistoryQuizModalProps, "visible">
+> = ({ targetCharacterName, requiredCorrectAnswers = 3, onPassed, onClose }) => {
   const [currentIdx, setCurrentIdx] = useState<number>(0);
   const [correctCount, setCorrectCount] = useState<number>(0);
   const [feedback, setFeedback] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (visible) {
-      setCurrentIdx(0);
-      setCorrectCount(0);
-      setFeedback(null);
-    }
-  }, [visible]);
 
   const currentQuestion =
     HISTORY_QUIZ_QUESTIONS[currentIdx] ?? HISTORY_QUIZ_QUESTIONS[0];
@@ -96,36 +105,34 @@ export const HistoryQuizModal: React.FC<HistoryQuizModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
-          <Text style={styles.title}>اختبار التاريخ لفتح {targetCharacterName}</Text>
-          <Text style={styles.progress}>
-            الإجابات الصحيحة: {correctCount} / {requiredCorrectAnswers}
-          </Text>
+    <View style={styles.backdrop}>
+      <View style={styles.card}>
+        <Text style={styles.title}>اختبار التاريخ لفتح {targetCharacterName}</Text>
+        <Text style={styles.progress}>
+          الإجابات الصحيحة: {correctCount} / {requiredCorrectAnswers}
+        </Text>
 
-          <Text style={styles.question}>{currentQuestion.question}</Text>
+        <Text style={styles.question}>{currentQuestion.question}</Text>
 
-          <View style={styles.optionsList}>
-            {currentQuestion.options.map((opt, idx) => (
-              <TouchableOpacity
-                key={`${currentQuestion.id}-${idx}`}
-                style={styles.optionBtn}
-                onPress={() => handleAnswer(idx)}
-              >
-                <Text style={styles.optionText}>{opt}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {feedback ? <Text style={styles.feedback}>{feedback}</Text> : null}
-
-          <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-            <Text style={styles.closeText}>إغلاق</Text>
-          </TouchableOpacity>
+        <View style={styles.optionsList}>
+          {currentQuestion.options.map((opt, idx) => (
+            <TouchableOpacity
+              key={`${currentQuestion.id}-${idx}`}
+              style={styles.optionBtn}
+              onPress={() => handleAnswer(idx)}
+            >
+              <Text style={styles.optionText}>{opt}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
+
+        {feedback ? <Text style={styles.feedback}>{feedback}</Text> : null}
+
+        <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+          <Text style={styles.closeText}>إغلاق</Text>
+        </TouchableOpacity>
       </View>
-    </Modal>
+    </View>
   );
 };
 
