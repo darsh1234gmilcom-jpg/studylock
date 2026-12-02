@@ -5,7 +5,6 @@ import {
   PanResponder,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
@@ -18,7 +17,7 @@ export interface TrackObstacle {
   id: string;
   lane: LaneIndex;
   y: number; // 0 = بعيد في المسار، 1 = عند اللاعب
-  kind: "barrier" | "coin" | "key" | "train" | "stairs";
+  kind: "barrier" | "gate" | "coin" | "key" | "train" | "stairs";
 }
 
 interface AmusementRunnerCanvasProps {
@@ -51,6 +50,8 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
   const limbSwing = useRef(new Animated.Value(0)).current;
   const jumpHeight = useRef(new Animated.Value(0)).current;
   const slideScale = useRef(new Animated.Value(1)).current;
+  const slideOffset = useRef(new Animated.Value(0)).current;
+  const laneTranslation = useRef(new Animated.Value(0)).current;
   const parkScroll = useRef(new Animated.Value(0)).current;
   const runBob = useRef(new Animated.Value(0)).current;
 
@@ -128,40 +129,62 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
   }, [isRunning, limbSwing, parkScroll, runBob]);
 
   const moveLane = (delta: -1 | 1) => {
-    setLane((previous) => Math.max(0, Math.min(LANE_COUNT - 1, previous + delta)) as LaneIndex);
+    const nextLane = Math.max(
+      0,
+      Math.min(LANE_COUNT - 1, laneRef.current + delta),
+    ) as LaneIndex;
+    if (nextLane === laneRef.current) return;
+    laneRef.current = nextLane;
+    setLane(nextLane);
+    Animated.spring(laneTranslation, {
+      toValue: (nextLane - 1) * laneWidth,
+      speed: 30,
+      bounciness: 3,
+      useNativeDriver: true,
+    }).start();
   };
 
   const triggerJump = () => {
-    if (poseRef.current === "jump") return;
+    if (poseRef.current !== "run") return;
     setActionPose("jump");
     Animated.sequence([
       Animated.timing(jumpHeight, {
         toValue: onTrainRef.current ? -78 : -58,
-        duration: 210,
+        duration: 155,
         useNativeDriver: true,
       }),
       Animated.timing(jumpHeight, {
         toValue: onTrainRef.current ? -24 : 0,
-        duration: 240,
+        duration: 255,
         useNativeDriver: true,
       }),
     ]).start(() => setActionPose("run"));
   };
 
   const triggerSlide = () => {
-    if (poseRef.current === "slide") return;
+    if (poseRef.current !== "run") return;
     if (onTrainRef.current) setOnTrainRoof(false);
     setActionPose("slide");
     Animated.sequence([
-      Animated.timing(slideScale, {
-        toValue: 0.65,
-        duration: 150,
+      Animated.timing(slideOffset, {
+        toValue: 22,
+        duration: 100,
         useNativeDriver: true,
       }),
-      Animated.delay(250),
+      Animated.timing(slideScale, {
+        toValue: 0.58,
+        duration: 110,
+        useNativeDriver: true,
+      }),
+      Animated.delay(210),
       Animated.timing(slideScale, {
         toValue: 1,
-        duration: 170,
+        duration: 130,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideOffset, {
+        toValue: 0,
+        duration: 130,
         useNativeDriver: true,
       }),
     ]).start(() => setActionPose("run"));
@@ -170,14 +193,18 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: (_, gestureState) =>
+          Math.max(Math.abs(gestureState.dx), Math.abs(gestureState.dy)) > 9,
+        onPanResponderTerminationRequest: () => false,
         onPanResponderRelease: (_, gestureState) => {
           const { dx, dy } = gestureState;
-          if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 22) {
+          const threshold = 24;
+          if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > threshold) {
             moveLane(dx > 0 ? 1 : -1);
-          } else if (dy < -24) {
+          } else if (dy < -threshold) {
             triggerJump();
-          } else if (dy > 24) {
+          } else if (dy > threshold) {
             triggerSlide();
           }
         },
@@ -219,6 +246,13 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
               stillOverTrain = true;
               continue;
             }
+            if (item.kind === "gate") {
+              if (poseRef.current !== "slide") {
+                onPlayerCrash();
+                return [];
+              }
+              continue;
+            }
             if (item.kind === "train") {
               if (onTrainRef.current || poseRef.current === "jump") {
                 setOnTrainRoof(true);
@@ -228,7 +262,11 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
                 return [];
               }
             }
-            if (item.kind === "barrier" && !onTrainRef.current && poseRef.current !== "jump") {
+            if (
+              item.kind === "barrier" &&
+              !onTrainRef.current &&
+              poseRef.current !== "jump"
+            ) {
               onPlayerCrash();
               return [];
             }
@@ -246,7 +284,8 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
           if (roll < 0.15) kind = "key";
           else if (roll < 0.31) kind = "stairs";
           else if (roll < 0.52) kind = "train";
-          else if (roll < 0.72) kind = "barrier";
+          else if (roll < 0.63) kind = "gate";
+          else if (roll < 0.76) kind = "barrier";
 
           nextList.push({
             id: `obs-${Date.now()}-${spawnCounter}`,
@@ -268,8 +307,9 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
     outputRange: ["0deg", "360deg"],
   });
   const playerLift = Animated.add(jumpHeight, runBob);
+  const playerVerticalOffset = Animated.add(playerLift, slideOffset);
   const runnerWidth = Math.min(88, laneWidth * 0.7);
-  const runnerLeft = lane * laneWidth + laneWidth / 2 - runnerWidth / 2;
+  const runnerLeft = laneWidth + laneWidth / 2 - runnerWidth / 2;
   const roofLift = onTrainRoof ? -24 : 0;
 
   return (
@@ -285,7 +325,9 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
         <View style={styles.skyCopy}>
           <Text style={styles.fairTitle}>ملاهي Mo7dy</Text>
           <Text style={styles.fairSubtitle}>
-            {onTrainRoof ? "على سطح القطار!" : "اجري واجمع مفاتيح النجاة"}
+            {onTrainRoof
+              ? "على سطح القطار! اسحب لأعلى للقفز"
+              : "اسحب ↔ للتبديل · ↑ للقفز · ↓ للانزلاق"}
           </Text>
         </View>
         <Text style={styles.skyStar}>✦</Text>
@@ -342,6 +384,8 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
                   ? styles.trainBox
                   : obstacle.kind === "stairs"
                     ? styles.stairsBox
+                    : obstacle.kind === "gate"
+                      ? styles.gateBox
                     : obstacle.kind === "barrier"
                       ? styles.barrierBox
                       : obstacle.kind === "key"
@@ -373,6 +417,11 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
                   <Text style={styles.obstacleGlyph}>⚠️</Text>
                   <Text style={styles.obstacleText}>اقفز</Text>
                 </>
+              ) : obstacle.kind === "gate" ? (
+                <>
+                  <Text style={styles.obstacleGlyph}>🚧</Text>
+                  <Text style={styles.obstacleText}>انزلق</Text>
+                </>
               ) : obstacle.kind === "key" ? (
                 <>
                   <Text style={styles.obstacleGlyph}>🗝️</Text>
@@ -392,7 +441,11 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
               left: runnerLeft,
               bottom: 10 - roofLift,
               width: runnerWidth,
-              transform: [{ translateY: playerLift }, { scaleY: slideScale }],
+              transform: [
+                { translateX: laneTranslation },
+                { translateY: playerVerticalOffset },
+                { scaleY: slideScale },
+              ],
             },
           ]}
         >
@@ -407,24 +460,6 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
         </View>
       </View>
 
-      <View style={styles.controlsBar}>
-        <TouchableOpacity style={styles.ctrlBtn} onPress={() => moveLane(-1)}>
-          <Text style={styles.ctrlIcon}>←</Text>
-          <Text style={styles.ctrlText}>يسار</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.ctrlBtn, styles.jumpBtn]} onPress={triggerJump}>
-          <Text style={styles.ctrlIcon}>↟</Text>
-          <Text style={styles.ctrlText}>قفز</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.ctrlBtn} onPress={triggerSlide}>
-          <Text style={styles.ctrlIcon}>↡</Text>
-          <Text style={styles.ctrlText}>انزلاق</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.ctrlBtn} onPress={() => moveLane(1)}>
-          <Text style={styles.ctrlIcon}>→</Text>
-          <Text style={styles.ctrlText}>يمين</Text>
-        </TouchableOpacity>
-      </View>
     </View>
   );
 };
@@ -505,6 +540,7 @@ const styles = StyleSheet.create({
   trainWindow: { width: 9, height: 8, borderRadius: 3, backgroundColor: "#9FEAFF", borderWidth: 1, borderColor: "#FFFFFF" },
   trainIcon: { fontSize: 28, lineHeight: 33, marginTop: 7 },
   stairsBox: { backgroundColor: "#148BB3", borderColor: "#B7F5FF" },
+  gateBox: { backgroundColor: "#D68D32", borderColor: "#FFE79A" },
   stairSteps: { width: 38, height: 27, justifyContent: "flex-end" },
   stairStep: { position: "absolute", height: 6, borderRadius: 2, backgroundColor: "#FFD568", borderWidth: 1, borderColor: "#FFF2C3" },
   stairStepOne: { width: 17, left: 0, bottom: 0 },
@@ -546,9 +582,4 @@ const styles = StyleSheet.create({
   },
   laneDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#C5EAF588" },
   laneDotActive: { width: 18, backgroundColor: "#FFD96A" },
-  controlsBar: { flexDirection: "row-reverse", justifyContent: "space-between", width: "100%", gap: 8, marginTop: 9 },
-  ctrlBtn: { flex: 1, backgroundColor: "#20386E", paddingVertical: 6, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#5877B7" },
-  jumpBtn: { backgroundColor: "#BE563C", borderColor: "#F7AF64" },
-  ctrlIcon: { color: "#FFF4CF", fontSize: 17, fontWeight: "900", lineHeight: 19 },
-  ctrlText: { color: "#FFFFFF", fontWeight: "800", fontSize: 11 },
 });
