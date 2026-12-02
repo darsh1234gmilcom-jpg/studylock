@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Animated,
   Image,
   ScrollView,
   Text,
@@ -62,6 +63,9 @@ const formatClock = (elapsedMs: number) => {
 export default function HomeScreen() {
   const [profile, setProfile] = useState<PlayerProfile>(DEFAULT_PROFILE);
   const [loaded, setLoaded] = useState(false);
+  const [isPreparing, setIsPreparing] = useState(true);
+  const [loadingPercent, setLoadingPercent] = useState(0);
+  const [loadingAnimationDone, setLoadingAnimationDone] = useState(false);
   const [page, setPage] = useState<Page>("home");
   const [lane, setLane] = useState<Lane>(1);
   const [runner, setRunner] = useState<RunnerState>(() => createRunnerState());
@@ -73,6 +77,8 @@ export default function HomeScreen() {
   const [lastRun, setLastRun] = useState<GameRecord | null>(null);
   const [showGreeting, setShowGreeting] = useState(true);
   const [musicEnabled, setMusicEnabled] = useState(false);
+  const loadingProgress = useRef(new Animated.Value(0)).current;
+  const decorationMotion = useRef(new Animated.Value(0)).current;
   const musicPlayer = useAudioPlayer(
     require("../../assets/audio/tab_leh_bahebak.mp3"),
   );
@@ -106,6 +112,49 @@ export default function HomeScreen() {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    const listener = loadingProgress.addListener(({ value }) => {
+      setLoadingPercent(Math.round(value));
+    });
+    const animation = Animated.timing(loadingProgress, {
+      toValue: 100,
+      duration: 1_450,
+      useNativeDriver: false,
+    });
+    animation.start(({ finished }) => {
+      if (finished) setLoadingAnimationDone(true);
+    });
+    return () => {
+      animation.stop();
+      loadingProgress.removeListener(listener);
+    };
+  }, [loadingProgress]);
+
+  useEffect(() => {
+    if (!loaded || !loadingAnimationDone) return;
+    const timer = setTimeout(() => setIsPreparing(false), 260);
+    return () => clearTimeout(timer);
+  }, [loaded, loadingAnimationDone]);
+
+  useEffect(() => {
+    const float = Animated.loop(
+      Animated.sequence([
+        Animated.timing(decorationMotion, {
+          toValue: 1,
+          duration: 1_650,
+          useNativeDriver: true,
+        }),
+        Animated.timing(decorationMotion, {
+          toValue: 0,
+          duration: 1_650,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    float.start();
+    return () => float.stop();
+  }, [decorationMotion]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -478,6 +527,49 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.heroCard}>
+            <View pointerEvents="none" style={styles.cartoonArc} />
+            <View pointerEvents="none" style={styles.cartoonConfetti} />
+            <View pointerEvents="none" style={styles.cartoonOrb}>
+              <Text style={styles.cartoonOrbText}>⚽</Text>
+            </View>
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.cartoonSparkle,
+                styles.cartoonSparkleOne,
+                {
+                  transform: [
+                    {
+                      translateY: decorationMotion.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, -5],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <Text style={styles.cartoonSparkleGold}>✦</Text>
+            </Animated.View>
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.cartoonSparkle,
+                styles.cartoonSparkleTwo,
+                {
+                  transform: [
+                    {
+                      translateY: decorationMotion.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, 5],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <Text style={styles.cartoonSparkleMint}>✧</Text>
+            </Animated.View>
             <View style={styles.heroCopy}>
               <View style={styles.tag}>
                 <Text style={styles.tagText}>بكالوريا مصرية · تاريخ</Text>
@@ -735,6 +827,54 @@ export default function HomeScreen() {
           </View>
         </ScrollView>
       )}
+      {isPreparing ? (
+        <View
+          accessibilityLabel="جاري تحضير اللعبة"
+          style={styles.loadingOverlay}
+        >
+          <View pointerEvents="none" style={styles.loadingDecorations}>
+            <View style={[styles.loadingBubble, styles.loadingBubbleOne]} />
+            <View style={[styles.loadingBubble, styles.loadingBubbleTwo]} />
+            <Text style={[styles.loadingStar, styles.loadingStarOne]}>✦</Text>
+            <Text style={[styles.loadingStar, styles.loadingStarTwo]}>✧</Text>
+          </View>
+          <View style={styles.loadingCenter}>
+            <View style={styles.loadingBadge}>
+              <Text style={styles.loadingBadgeText}>⚽</Text>
+            </View>
+            <Text style={styles.loadingBrand}>Mo7dy</Text>
+            <Text style={styles.loadingTitle}>بنجهّز الملعب!</Text>
+            <Text style={styles.loadingSubtitle}>
+              بنرتّب الكرات والأسئلة… استعد للجري
+            </Text>
+          </View>
+          <View
+            accessibilityLabel={`تقدم التحضير ${loadingPercent} بالمئة`}
+            style={styles.loadingDock}
+          >
+            <View style={styles.loadingProgressHead}>
+              <Text style={styles.loadingProgressCaption}>تحميل الملعب</Text>
+              <Text style={styles.loadingPercent}>
+                {loadingPercent.toLocaleString("ar-EG")}٪
+              </Text>
+            </View>
+            <View style={styles.loadingTrack}>
+              <Animated.View
+                style={[
+                  styles.loadingFill,
+                  {
+                    width: loadingProgress.interpolate({
+                      inputRange: [0, 100],
+                      outputRange: ["0%", "100%"],
+                    }),
+                  },
+                ]}
+              />
+            </View>
+            <Text style={styles.loadingFootnote}>لحظات ونبدأ اللعب</Text>
+          </View>
+        </View>
+      ) : null}
       {showGreeting && (page === "home" || page === "playing") ? (
         <View style={styles.greetingBanner}>
           <Text style={styles.greetingText}>
@@ -1124,6 +1264,181 @@ const styles = {
     justifyContent: "center" as const,
   },
   heroBallText: { fontSize: 19 },
+  cartoonArc: {
+    position: "absolute" as const,
+    width: 132,
+    height: 132,
+    right: 79,
+    top: -78,
+    borderRadius: 70,
+    borderWidth: 5,
+    borderColor: "#F1CB6760",
+    borderBottomColor: "transparent",
+    borderLeftColor: "transparent",
+    transform: [{ rotate: "-18deg" }],
+  },
+  cartoonConfetti: {
+    position: "absolute" as const,
+    width: 13,
+    height: 13,
+    left: 18,
+    bottom: 15,
+    borderRadius: 5,
+    backgroundColor: "#EF7777",
+    opacity: 0.75,
+    transform: [{ rotate: "24deg" }],
+  },
+  cartoonOrb: {
+    position: "absolute" as const,
+    right: 142,
+    top: 49,
+    width: 27,
+    height: 27,
+    borderRadius: 14,
+    backgroundColor: "#EF777750",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  cartoonOrbText: { fontSize: 15 },
+  cartoonSparkle: { position: "absolute" as const, zIndex: 1 },
+  cartoonSparkleOne: { left: 19, top: 13 },
+  cartoonSparkleTwo: { right: 113, bottom: 24 },
+  cartoonSparkleGold: {
+    color: "#F1CB67",
+    fontSize: 22,
+    fontWeight: "900" as const,
+  },
+  cartoonSparkleMint: {
+    color: "#78D3A3",
+    fontSize: 20,
+    fontWeight: "900" as const,
+  },
+  loadingOverlay: {
+    position: "absolute" as const,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 20,
+    backgroundColor: C.bg,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    paddingHorizontal: 26,
+    overflow: "hidden" as const,
+  },
+  loadingDecorations: {
+    position: "absolute" as const,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  loadingBubble: {
+    position: "absolute" as const,
+    borderRadius: 100,
+    borderWidth: 2,
+    opacity: 0.34,
+  },
+  loadingBubbleOne: {
+    width: 150,
+    height: 150,
+    top: 82,
+    left: -76,
+    borderColor: "#78D3A3",
+  },
+  loadingBubbleTwo: {
+    width: 200,
+    height: 200,
+    right: -116,
+    bottom: 105,
+    borderColor: "#F1CB67",
+  },
+  loadingStar: { position: "absolute" as const, fontWeight: "900" as const },
+  loadingStarOne: {
+    top: "24%" as const,
+    right: "14%" as const,
+    color: C.gold,
+    fontSize: 27,
+  },
+  loadingStarTwo: {
+    bottom: "27%" as const,
+    left: "13%" as const,
+    color: C.mint,
+    fontSize: 23,
+  },
+  loadingCenter: { alignItems: "center" as const, marginTop: -26 },
+  loadingBadge: {
+    width: 88,
+    height: 88,
+    borderRadius: 30,
+    backgroundColor: "#E8C963",
+    borderWidth: 5,
+    borderColor: "#FFECA8",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    transform: [{ rotate: "-8deg" }],
+  },
+  loadingBadgeText: { fontSize: 43 },
+  loadingBrand: {
+    color: C.white,
+    fontSize: 30,
+    fontWeight: "900" as const,
+    marginTop: 15,
+  },
+  loadingTitle: {
+    color: C.gold,
+    fontSize: 23,
+    fontWeight: "900" as const,
+    marginTop: 20,
+  },
+  loadingSubtitle: {
+    color: C.muted,
+    fontSize: 12,
+    textAlign: "center" as const,
+    marginTop: 8,
+  },
+  loadingDock: {
+    position: "absolute" as const,
+    left: 25,
+    right: 25,
+    bottom: 37,
+    padding: 15,
+    borderRadius: 19,
+    backgroundColor: C.panel,
+    borderWidth: 1,
+    borderColor: C.line,
+  },
+  loadingProgressHead: {
+    flexDirection: "row" as const,
+    justifyContent: "space-between" as const,
+    alignItems: "center" as const,
+    marginBottom: 10,
+  },
+  loadingProgressCaption: {
+    color: C.white,
+    fontSize: 12,
+    fontWeight: "800" as const,
+  },
+  loadingPercent: { color: C.gold, fontSize: 13, fontWeight: "900" as const },
+  loadingTrack: {
+    height: 12,
+    borderRadius: 10,
+    backgroundColor: "#06130F",
+    overflow: "hidden" as const,
+    borderWidth: 1,
+    borderColor: "#35614B",
+  },
+  loadingFill: {
+    height: "100%" as const,
+    borderRadius: 10,
+    backgroundColor: C.mint,
+  },
+  loadingFootnote: {
+    color: C.muted,
+    fontSize: 9,
+    textAlign: "center" as const,
+    marginTop: 8,
+  },
   nameCard: {
     backgroundColor: C.panel,
     borderRadius: 21,
