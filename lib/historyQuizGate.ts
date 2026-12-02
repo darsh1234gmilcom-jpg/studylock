@@ -10,6 +10,7 @@ export interface HistoryQuestion {
 
 export const QUESTION_TIME_LIMIT_SECONDS = 15;
 export const REQUIRED_CORRECT_ANSWERS = 3;
+export const REVIVE_REQUIRED_CORRECT_ANSWERS = 1;
 export const CHARACTER_PRICE_POINTS = 1500;
 export const DAILY_BONUS_POINTS = 500;
 
@@ -197,85 +198,5 @@ export const HISTORY_QUESTIONS_BANK: HistoryQuestion[] = [
     id: "essay-5",
     type: "essay",
     prompt: "بم تفسر: قيام الثورة الاجتماعية في عهد الملك بيبي الثاني؟",
-    answer: "بسبب ضعف سلطة الملك وزيادة نفوذ حكام الأقاليم وانتشار الظلم وسوء الأحوال الاقتصادية والاجتماعية.",
-    acceptedKeywords: ["ضعف", "حكام الأقاليم", "الظلم", "الاقتصادية", "الاجتماعية"],
-  },
-  {
-    id: "essay-6",
-    type: "essay",
-    prompt: "قارن بين معركة قادش عام 1274 ق.م ومعركة مجدو عام 1479 ق.م من حيث النتائج.",
-    answer: "قادش أدت إلى عقد أول معاهدة سلام في التاريخ بين رمسيس الثاني والحيثيين؛ ومجدو أدت إلى انتصار تحتمس الثالث وتأمين حدود مصر وتثبيت نفوذها في آسيا.",
-    acceptedKeywords: ["معاهدة سلام", "رمسيس", "الحيثيين", "تحتمس", "مجدو", "قادش", "آسيا"],
-  },
-  {
-    id: "essay-7",
-    type: "essay",
-    prompt: "ما الدور الاقتصادي والديني للمرأة في مصر القديمة؟",
-    answer: "اقتصادياً شاركت في الزراعة والبيع والشراء والميراث والتصرف في أموالها؛ ودينياً كان لها مكانة مقدسة وشاركت في بعض الطقوس والشعائر.",
-    acceptedKeywords: ["الزراعة", "البيع", "الشراء", "الميراث", "الديني", "الشعائر", "الطقوس"],
-  },
-  {
-    id: "essay-8",
-    type: "essay",
-    prompt: "ما النتائج المترتبة على مناخ مصر الجاف واختلاف درجة حرارة الفصول الأربعة؟",
-    answer: "حفظ الآثار والمواد العضوية من التلف لفترات طويلة وتنوع المحاصيل الزراعية والأنشطة اليومية.",
-    acceptedKeywords: ["حفظ الآثار", "التلف", "المحاصيل", "الزراعية", "الفصول"],
-  },
-  {
-    id: "essay-9",
-    type: "essay",
-    prompt: "ما النتائج المترتبة على براعة المصريين القدماء في القواعد والنظريات الهندسية؟",
-    answer: "تشييد المباني الضخمة والمنشآت الهندسية الدقيقة كالأهرامات والمعابد والسدود وتقسيم الأراضي الزراعية بدقة.",
-    acceptedKeywords: ["الأهرامات", "المعابد", "السدود", "الهندسية", "تقسيم الأراضي", "المباني"],
-  },
-  {
-    id: "essay-10",
-    type: "essay",
-    prompt: "ما النتائج المترتبة على الموقع الجغرافي المتميز لمصر؟",
-    answer: "جعلها همزة وصل بين القارات ونقطة التقاء للحضارات وسهّل نشاط التجارة والتواصل الثقافي.",
-    acceptedKeywords: ["القارات", "الحضارات", "التجارة", "التواصل", "الموقع"],
-  },
-];
-
-function normalizeArabicText(text: string): string {
-  return text
-    .trim()
-    .toLowerCase()
-    .replace(/[أإآا]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/[\u064B-\u065F]/g, "")
-    .replace(/\s+/g, " ");
-}
-
-export function pickThreeRandomQuestions(): HistoryQuestion[] {
-  const pool = [...HISTORY_QUESTIONS_BANK];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return pool.slice(0, REQUIRED_CORRECT_ANSWERS);
-}
-
-export function evaluateQuestionAnswer(question: HistoryQuestion, userAnswer: string): boolean {
-  const cleanedUser = normalizeArabicText(userAnswer);
-  if (!cleanedUser) return false;
-
-  if (question.type === "tf") {
-    return question.acceptedKeywords.some((kw) => cleanedUser === normalizeArabicText(kw));
-  }
-
-  if (question.type === "complete") {
-    return question.acceptedKeywords.some((kw) => cleanedUser.includes(normalizeArabicText(kw)));
-  }
-
-  // في الأسئلة المقالية: يُشترط ذكر كلمتين مفتاحيتين صحيحتين على الأقل من المنهج
-  let matchedCount = 0;
-  for (const kw of question.acceptedKeywords) {
-    if (cleanedUser.includes(normalizeArabicText(kw))) {
-      matchedCount += 1;
-    }
-  }
-  return matchedCount >= 2;
-  }
-  
+    answer: "بسبب ضعف سلطة الملك وزيادة نفوذ حك
+      
