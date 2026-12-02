@@ -14,8 +14,8 @@ export type LaneIndex = 0 | 1 | 2;
 export interface TrackObstacle {
   id: string;
   lane: LaneIndex;
-  y: number; // 0 = أعلى المسار (بعيد)، 1 = أسفل المسار (عند اللاعب)
-  kind: "barrier" | "coin" | "key";
+  y: number; // 0 = بعيد في المسار، 1 = عند اللاعب
+  kind: "barrier" | "coin" | "key" | "train" | "stairs";
 }
 
 interface AmusementRunnerCanvasProps {
@@ -43,9 +43,9 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
 
   const [lane, setLane] = useState<LaneIndex>(1);
   const [actionPose, setActionPose] = useState<"run" | "jump" | "slide">("run");
+  const [onTrainRoof, setOnTrainRoof] = useState<boolean>(false);
   const [obstacles, setObstacles] = useState<TrackObstacle[]>([]);
 
-  // أنيميشن حركة اليدين والرجلين أثناء الجري
   const limbSwing = useRef(new Animated.Value(0)).current;
   const jumpHeight = useRef(new Animated.Value(0)).current;
   const slideScale = useRef(new Animated.Value(1)).current;
@@ -56,6 +56,20 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
 
   const poseRef = useRef(actionPose);
   poseRef.current = actionPose;
+
+  const onTrainRef = useRef<boolean>(onTrainRoof);
+  onTrainRef.current = onTrainRoof;
+
+  // لو اللاعب غير الحارة وهو فوق القطر، ينزل تلقائياً لو مفيش قطر في الحارة الجديدة
+  useEffect(() => {
+    if (!onTrainRoof) return;
+    const hasTrainInCurrentLane = obstacles.some(
+      (o) => o.kind === "train" && o.lane === lane && o.y >= 0.65 && o.y <= 1.05
+    );
+    if (!hasTrainInCurrentLane) {
+      setOnTrainRoof(false);
+    }
+  }, [lane, obstacles, onTrainRoof]);
 
   useEffect(() => {
     if (!isRunning) {
@@ -97,10 +111,7 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
   }, [isRunning, limbSwing, parkScroll]);
 
   const moveLane = (delta: -1 | 1) => {
-    setLane((prev) => {
-      const next = Math.max(0, Math.min(2, prev + delta)) as LaneIndex;
-      return next;
-    });
+    setLane((prev) => Math.max(0, Math.min(2, prev + delta)) as LaneIndex);
   };
 
   const triggerJump = () => {
@@ -108,12 +119,12 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
     setActionPose("jump");
     Animated.sequence([
       Animated.timing(jumpHeight, {
-        toValue: -46,
+        toValue: onTrainRef.current ? -72 : -52,
         duration: 220,
         useNativeDriver: true,
       }),
       Animated.timing(jumpHeight, {
-        toValue: 0,
+        toValue: onTrainRef.current ? -26 : 0,
         duration: 240,
         useNativeDriver: true,
       }),
@@ -124,6 +135,9 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
 
   const triggerSlide = () => {
     if (poseRef.current === "slide") return;
+    if (onTrainRef.current) {
+      setOnTrainRoof(false);
+    }
     setActionPose("slide");
     Animated.sequence([
       Animated.timing(slideScale, {
@@ -160,7 +174,7 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
     []
   );
 
-  // توليد وحركة العقبات والنقاط والمفاتيح في الحارات الثلاث
+  // حركة القطارات والسلالم والعملات والمفاتيح والحواجز
   useEffect(() => {
     if (!isRunning) return;
 
@@ -171,11 +185,17 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
 
       setObstacles((prev) => {
         const nextList: TrackObstacle[] = [];
+        let stillOverTrain = false;
 
         for (const item of prev) {
-          const nextY = item.y + 0.055;
-          const inPlayerZone = nextY >= 0.78 && nextY <= 0.96;
+          const speed = item.kind === "train" ? 0.042 : 0.055;
+          const nextY = item.y + speed;
+          const inPlayerZone = nextY >= 0.76 && nextY <= 0.98;
           const sameLane = item.lane === laneRef.current;
+
+          if (item.kind === "train" && sameLane && nextY >= 0.68 && nextY <= 1.04) {
+            stillOverTrain = true;
+          }
 
           if (inPlayerZone && sameLane) {
             if (item.kind === "coin") {
@@ -186,27 +206,58 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
               onCollectKey(1);
               continue;
             }
-            if (item.kind === "barrier" && poseRef.current !== "jump") {
-              onPlayerCrash();
-              return [];
+            if (item.kind === "stairs") {
+              // السلم يطلع اللاعب فوق القطر
+              setOnTrainRoof(true);
+              stillOverTrain = true;
+              continue;
+            }
+            if (item.kind === "train") {
+              if (onTrainRef.current || poseRef.current === "jump") {
+                setOnTrainRoof(true);
+                stillOverTrain = true;
+              } else {
+                onPlayerCrash();
+                return [];
+              }
+            }
+            if (item.kind === "barrier") {
+              // الحاجز الأرضي يتعداه اللاعب لو كان قافزاً أو فوق القطر
+              if (!onTrainRef.current && poseRef.current !== "jump") {
+                onPlayerCrash();
+                return [];
+              }
             }
           }
 
-          if (nextY < 1.08) {
+          if (nextY < 1.1) {
             nextList.push({ ...item, y: nextY });
           }
         }
 
-        if (spawnCounter % 14 === 0) {
+        if (onTrainRef.current && !stillOverTrain) {
+          setOnTrainRoof(false);
+        }
+
+        if (spawnCounter % 15 === 0) {
           const randomLane = Math.floor(Math.random() * 3) as LaneIndex;
           const roll = Math.random();
-          const kind: TrackObstacle["kind"] =
-            roll < 0.2 ? "key" : roll < 0.65 ? "coin" : "barrier";
+
+          let kind: TrackObstacle["kind"] = "coin";
+          if (roll < 0.16) {
+            kind = "key";
+          } else if (roll < 0.34) {
+            kind = "stairs";
+          } else if (roll < 0.56) {
+            kind = "train";
+          } else if (roll < 0.78) {
+            kind = "barrier";
+          }
 
           nextList.push({
             id: `obs-${Date.now()}-${spawnCounter}`,
             lane: randomLane,
-            y: 0.05,
+            y: 0.04,
             kind,
           });
         }
@@ -244,10 +295,10 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
   });
 
   const runnerLeft = lane * laneWidth + laneWidth / 2 - 24;
+  const roofLift = onTrainRoof ? -26 : 0;
 
   return (
     <View style={styles.container}>
-      {/* سماء الملاهي وعجلة فيريس الدوارة */}
       <View style={styles.fairgroundSky}>
         <Animated.View
           style={[styles.ferrisWheel, { transform: [{ rotate: ferrisSpin }] }]}
@@ -255,10 +306,11 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
           <View style={styles.ferrisSpokeH} />
           <View style={styles.ferrisSpokeV} />
         </Animated.View>
-        <Text style={styles.fairTitle}>ملاهي Mo7dy الترفيهية</Text>
+        <Text style={styles.fairTitle}>
+          ملاهي Mo7dy • {onTrainRoof ? "فوق القطر" : "على المسار"}
+        </Text>
       </View>
 
-      {/* مسار الجري ثلاثي الحارات */}
       <View
         {...panResponder.panHandlers}
         style={[styles.track, { width: trackWidth }]}
@@ -266,18 +318,29 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
         <View style={styles.laneDivider} />
         <View style={styles.laneDivider} />
 
-        {/* العناصر المتحركة في المسار */}
         {obstacles.map((obs) => {
-          const itemLeft = obs.lane * laneWidth + laneWidth / 2 - 18;
-          const itemTop = obs.y * 250;
+          const isTrain = obs.kind === "train";
+          const itemWidth = isTrain ? laneWidth - 14 : 42;
+          const itemHeight = isTrain ? 64 : obs.kind === "stairs" ? 42 : 28;
+          const itemLeft = obs.lane * laneWidth + (laneWidth - itemWidth) / 2;
+          const itemTop = obs.y * 235;
 
           return (
             <View
               key={obs.id}
               style={[
                 styles.obstacleItem,
-                { left: itemLeft, top: itemTop },
-                obs.kind === "barrier"
+                {
+                  left: itemLeft,
+                  top: itemTop,
+                  width: itemWidth,
+                  height: itemHeight,
+                },
+                obs.kind === "train"
+                  ? styles.trainBox
+                  : obs.kind === "stairs"
+                  ? styles.stairsBox
+                  : obs.kind === "barrier"
                   ? styles.barrierBox
                   : obs.kind === "key"
                   ? styles.keyBox
@@ -285,23 +348,30 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
               ]}
             >
               <Text style={styles.obstacleText}>
-                {obs.kind === "barrier" ? "حاجز" : obs.kind === "key" ? "مفتاح" : "+50"}
+                {obs.kind === "train"
+                  ? "قطار ملاهي"
+                  : obs.kind === "stairs"
+                  ? "سلم ↗"
+                  : obs.kind === "barrier"
+                  ? "حاجز"
+                  : obs.kind === "key"
+                  ? "مفتاح"
+                  : "+50"}
               </Text>
             </View>
           );
         })}
 
-        {/* شخصية اللاعب مع حركة واضحة لليدين والرجلين */}
         <Animated.View
           style={[
             styles.runnerWrapper,
             {
               left: runnerLeft,
+              bottom: 22 - roofLift,
               transform: [{ translateY: jumpHeight }, { scaleY: slideScale }],
             },
           ]}
         >
-          {/* الذراع اليسرى */}
           <Animated.View
             style={[
               styles.arm,
@@ -309,12 +379,8 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
               { backgroundColor: accentColor, transform: [{ rotate: leftArmRotate }] },
             ]}
           />
-
-          {/* الرأس والجذع */}
           <View style={[styles.head, { borderColor: accentColor }]} />
           <View style={[styles.torso, { backgroundColor: accentColor }]} />
-
-          {/* الذراع اليمنى */}
           <Animated.View
             style={[
               styles.arm,
@@ -322,8 +388,6 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
               { backgroundColor: accentColor, transform: [{ rotate: rightArmRotate }] },
             ]}
           />
-
-          {/* الرجلان */}
           <View style={styles.legsRow}>
             <Animated.View
               style={[styles.leg, { transform: [{ rotate: leftLegRotate }] }]}
@@ -332,14 +396,12 @@ export const AmusementRunnerCanvas: React.FC<AmusementRunnerCanvasProps> = ({
               style={[styles.leg, { transform: [{ rotate: rightLegRotate }] }]}
             />
           </View>
-
           <Text style={styles.runnerTag} numberOfLines={1}>
             {characterLabel}
           </Text>
         </Animated.View>
       </View>
 
-      {/* أزرار تحكم احتياطية بجانب السحب */}
       <View style={styles.controlsBar}>
         <TouchableOpacity style={styles.ctrlBtn} onPress={() => moveLane(-1)}>
           <Text style={styles.ctrlText}>يسار</Text>
@@ -365,7 +427,7 @@ const styles = StyleSheet.create({
   },
   fairgroundSky: {
     width: "100%",
-    height: 76,
+    height: 72,
     backgroundColor: "#E0F2FE",
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
@@ -378,10 +440,10 @@ const styles = StyleSheet.create({
   ferrisWheel: {
     position: "absolute",
     left: 22,
-    top: 10,
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    top: 9,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     borderWidth: 2.5,
     borderColor: "#EC4899",
     justifyContent: "center",
@@ -389,18 +451,18 @@ const styles = StyleSheet.create({
   },
   ferrisSpokeH: {
     position: "absolute",
-    width: 50,
+    width: 48,
     height: 2,
     backgroundColor: "#F472B6",
   },
   ferrisSpokeV: {
     position: "absolute",
     width: 2,
-    height: 50,
+    height: 48,
     backgroundColor: "#F472B6",
   },
   fairTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800",
     color: "#0F172A",
   },
@@ -423,9 +485,9 @@ const styles = StyleSheet.create({
   },
   runnerWrapper: {
     position: "absolute",
-    bottom: 22,
     width: 48,
     alignItems: "center",
+    zIndex: 5,
   },
   head: {
     width: 18,
@@ -469,17 +531,26 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "700",
     color: "#111827",
-    backgroundColor: "rgba(255,255,255,0.85)",
+    backgroundColor: "rgba(255,255,255,0.88)",
     paddingHorizontal: 5,
     borderRadius: 6,
   },
   obstacleItem: {
     position: "absolute",
-    width: 36,
-    height: 28,
-    borderRadius: 8,
+    borderRadius: 10,
     justifyContent: "center",
     alignItems: "center",
+    paddingHorizontal: 4,
+  },
+  trainBox: {
+    backgroundColor: "#7C3AED",
+    borderWidth: 2,
+    borderColor: "#DDD6FE",
+  },
+  stairsBox: {
+    backgroundColor: "#0284C7",
+    borderWidth: 2,
+    borderColor: "#BAE6FD",
   },
   barrierBox: {
     backgroundColor: "#DC2626",
@@ -494,6 +565,7 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 10,
     fontWeight: "800",
+    textAlign: "center",
   },
   controlsBar: {
     flexDirection: "row-reverse",
@@ -515,4 +587,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
 });
-      
+            
