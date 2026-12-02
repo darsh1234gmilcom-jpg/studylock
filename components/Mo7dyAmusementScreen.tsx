@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  SafeAreaView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
+import { useAudioPlayer } from "expo-audio";
 import {
   addRunPoints,
   PlayerShopState,
@@ -64,11 +66,9 @@ export const Mo7dyAmusementScreen: React.FC = () => {
     "اطلع على السلم فوق القطر أو اقفز فوق الحواجز واجمع النقاط والمفاتيح!"
   );
 
-  const soundRef = useRef<{
-    unloadAsync?: () => Promise<void>;
-    stopAsync?: () => Promise<void>;
-    playAsync?: () => Promise<void>;
-  } | null>(null);
+  const musicPlayer = useAudioPlayer(
+    require("../assets/audio/tab_leh_bahebak.mp3"),
+  );
 
   const activePlay = isRunning && !shopVisible && !reviveModalVisible;
 
@@ -91,51 +91,24 @@ export const Mo7dyAmusementScreen: React.FC = () => {
   }, [activePlay]);
 
   useEffect(() => {
-    let mounted = true;
-
-    const loadSelectedTrack = async () => {
-      try {
-        if (soundRef.current?.unloadAsync) {
-          await soundRef.current.unloadAsync().catch(() => {});
-          soundRef.current = null;
-        }
-
-        if (audioMode === "muted") return;
-
-        const avModule = await import("expo-av");
-        if (!mounted || !avModule?.Audio?.Sound) return;
-
-        const sourceAsset =
-          audioMode === "song1"
-            ? require("../assets/audio/tab_leh_bahebak.mp3")
-            : require("../assets/audio/song_two.mp3");
-
-        const { sound } = await avModule.Audio.Sound.createAsync(sourceAsset, {
-          shouldPlay: true,
-          isLooping: true,
-          volume: 0.65,
-        });
-
-        if (!mounted) {
-          await sound.unloadAsync().catch(() => {});
-          return;
-        }
-
-        soundRef.current = sound;
-      } catch {
-        // تجاهل آمن في حال عدم وجود حزمة الصوت أو أحد ملفات المقاطع الصوتية
+    try {
+      if (audioMode === "muted") {
+        musicPlayer.pause();
+        return;
       }
-    };
-
-    loadSelectedTrack();
-
-    return () => {
-      mounted = false;
-      if (soundRef.current?.unloadAsync) {
-        soundRef.current.unloadAsync().catch(() => {});
-      }
-    };
-  }, [audioMode]);
+      musicPlayer.replace(
+        audioMode === "song1"
+          ? require("../assets/audio/tab_leh_bahebak.mp3")
+          : require("../assets/audio/song_two.mp3"),
+      );
+      musicPlayer.loop = true;
+      musicPlayer.volume = 0.65;
+      musicPlayer.play();
+    } catch {
+      // لا توقف الجولة إذا تعذر تشغيل الصوت على جهاز غير مدعوم.
+    }
+    return () => musicPlayer.pause();
+  }, [audioMode, musicPlayer]);
 
   const cycleAudioMode = () => {
     setAudioMode((prev) => {
@@ -159,19 +132,19 @@ export const Mo7dyAmusementScreen: React.FC = () => {
     );
   }, [shopState.selectedCharacterId]);
 
-  const handleCollectPoints = (pts: number) => {
+  const handleCollectPoints = useCallback((pts: number) => {
     setShopState((prev) => addRunPoints(prev, pts));
-  };
+  }, []);
 
-  const handleCollectKey = (amount: number) => {
+  const handleCollectKey = useCallback((amount: number) => {
     setKeysState((prev) => collectKeys(prev, amount));
     setStatusBanner("تم جمع مفتاح جديد! يمكنك استخدامه للرجوع بعد الاصطدام.");
-  };
+  }, []);
 
-  const handlePlayerCrash = () => {
+  const handlePlayerCrash = useCallback(() => {
     setIsRunning(false);
     setReviveModalVisible(true);
-  };
+  }, []);
 
   const handleRevivedByAnswer = () => {
     const res = reviveByCorrectHistoryAnswer(keysState, true);
@@ -225,6 +198,7 @@ export const Mo7dyAmusementScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <StatusBar style="dark" />
       <CartoonSplashLoader visible={isSplashVisible} />
 
       <View style={styles.topHud}>
@@ -259,8 +233,7 @@ export const Mo7dyAmusementScreen: React.FC = () => {
 
       <AmusementRunnerCanvas
         isRunning={activePlay}
-        accentColor={selectedCharacter.accentColor}
-        characterLabel={selectedCharacter.name}
+        character={selectedCharacter}
         onCollectPoints={handleCollectPoints}
         onCollectKey={handleCollectKey}
         onPlayerCrash={handlePlayerCrash}

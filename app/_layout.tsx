@@ -1,6 +1,11 @@
 import React from "react";
-import { Mo7dyAmusementScreen } from "../components/Mo7dyAmusementScreen";
+import { Stack } from "expo-router";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
-export default function IndexScreen() {
-  return <Mo7dyAmusementScreen />;
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <Stack screenOptions={{ headerShown: false }} />
+    </SafeAreaProvider>
+  );
 }

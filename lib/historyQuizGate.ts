@@ -1,5 +1,8 @@
 export type HistoryQuestionType = "mcq" | "essay";
 
+export const CHARACTER_PRICE_POINTS = 1500;
+export const DAILY_BONUS_POINTS = 500;
+
 export interface HistoryQuestion {
   id: string;
   type: HistoryQuestionType;
@@ -49,7 +52,7 @@ export const HISTORY_QUESTIONS: HistoryQuestion[] = [
 
 export function evaluateHistoryEssayAnswer(
   userAnswer: string,
-  expectedAnswer: string
+  expectedAnswer: string,
 ): boolean {
   const normalizedUser = userAnswer.trim().toLowerCase();
   if (!normalizedUser) return false;

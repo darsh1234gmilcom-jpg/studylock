@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { CartoonRunnerArt } from "./game/CartoonRunnerArt";
 import {
   canClaimDailyBonus,
   canStartCharacterPurchase,
@@ -16,7 +17,10 @@ import {
   RunnerCharacter,
   selectOwnedCharacter,
 } from "../lib/charactersShop";
-import { DAILY_BONUS_POINTS } from "../lib/historyQuizGate";
+import {
+  CHARACTER_PRICE_POINTS,
+  DAILY_BONUS_POINTS,
+} from "../lib/historyQuizGate";
 import { HistoryQuizModal } from "./HistoryQuizModal";
 
 interface CharactersShopModalProps {
@@ -130,7 +134,7 @@ export const CharactersShopModal: React.FC<CharactersShopModalProps> = ({
             </View>
 
             <Text style={styles.ruleHint}>
-              سعر الشخصية: 1500 نقطة + إجابة 3 أسئلة تاريخ صحيحة أثناء الشراء.
+              سعر الشخصية: {CHARACTER_PRICE_POINTS} نقطة + إجابة 3 أسئلة تاريخ صحيحة أثناء الشراء.
             </Text>
 
             {bannerMessage ? (
@@ -149,10 +153,13 @@ export const CharactersShopModal: React.FC<CharactersShopModalProps> = ({
                     <View
                       style={[
                         styles.avatarCircle,
-                        { backgroundColor: character.accentColor },
+                        { backgroundColor: `${character.accentColor}33` },
                       ]}
                     >
-                      <Text style={styles.avatarIndex}>#{index + 1}</Text>
+                      <CartoonRunnerArt character={character} size={66} />
+                      <View style={styles.avatarNumber}>
+                        <Text style={styles.avatarIndex}>#{index + 1}</Text>
+                      </View>
                     </View>
 
                     <Text style={styles.charName} numberOfLines={1}>
@@ -191,12 +198,12 @@ export const CharactersShopModal: React.FC<CharactersShopModalProps> = ({
 
       <HistoryQuizModal
         visible={quizVisible}
-        characterName={pendingCharacter?.name ?? ""}
+        targetCharacterName={pendingCharacter?.name ?? ""}
         onClose={() => {
           setQuizVisible(false);
           setPendingCharacter(null);
         }}
-        onPassedThreeQuestions={handleQuizPassed}
+        onPassed={handleQuizPassed}
       />
     </>
   );
@@ -304,12 +311,24 @@ const styles = StyleSheet.create({
     borderColor: "#E5E7EB",
   },
   avatarCircle: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    width: 88,
+    height: 112,
+    borderRadius: 18,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 8,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#FFFFFFAA",
+  },
+  avatarNumber: {
+    position: "absolute",
+    top: 5,
+    right: 5,
+    backgroundColor: "#111827CC",
+    borderRadius: 8,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
   },
   avatarIndex: {
     color: "#FFFFFF",
