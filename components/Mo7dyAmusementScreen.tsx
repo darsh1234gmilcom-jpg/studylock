@@ -57,48 +57,10 @@ function configureMusicPlayer(player: ReturnType<typeof useAudioPlayer>): void {
   player.volume = 0.65;
 }
 
-export const Mo7dyAmusementScreen: React.FC = () => {
-  const [isSplashVisible, setIsSplashVisible] = useState(true);
-  const [isRunning, setIsRunning] = useState(true);
-  const [isPaused, setIsPaused] = useState(false);
-  const [shopVisible, setShopVisible] = useState(false);
-  const [reviveModalVisible, setReviveModalVisible] = useState(false);
-  const [audioMode, setAudioMode] = useState<AudioTrackMode>("song1");
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-
-  const [shopState, setShopState] = useState<PlayerShopState>(DEFAULT_SHOP_STATE);
-  const [keysState, setKeysState] = useState<PlayerKeysAndRunState>(DEFAULT_KEYS_STATE);
-  const [statusBanner, setStatusBanner] = useState(
-    "اسحب للتبديل · ↑ للقفز · ↓ للانزلاق",
-  );
-
+const MusicAudioController: React.FC<{ audioMode: AudioTrackMode }> = ({ audioMode }) => {
   const musicPlayer = useAudioPlayer(
     require("../assets/audio/tab_leh_bahebak.mp3"),
   );
-
-  const activePlay =
-    isRunning &&
-    !isSplashVisible &&
-    !shopVisible &&
-    !reviveModalVisible &&
-    !isPaused;
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsSplashVisible(false);
-    }, 900);
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    if (!activePlay) return;
-
-    const interval = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [activePlay]);
 
   useEffect(() => {
     try {
@@ -118,6 +80,54 @@ export const Mo7dyAmusementScreen: React.FC = () => {
     }
     return () => musicPlayer.pause();
   }, [audioMode, musicPlayer]);
+
+  return null;
+};
+
+export const Mo7dyAmusementScreen: React.FC = () => {
+  const [isSplashVisible, setIsSplashVisible] = useState(true);
+  const [isClientReady, setIsClientReady] = useState(false);
+  const [isRunning, setIsRunning] = useState(true);
+  const [isPaused, setIsPaused] = useState(false);
+  const [shopVisible, setShopVisible] = useState(false);
+  const [reviveModalVisible, setReviveModalVisible] = useState(false);
+  const [audioMode, setAudioMode] = useState<AudioTrackMode>("song1");
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  const [shopState, setShopState] = useState<PlayerShopState>(DEFAULT_SHOP_STATE);
+  const [keysState, setKeysState] = useState<PlayerKeysAndRunState>(DEFAULT_KEYS_STATE);
+  const [statusBanner, setStatusBanner] = useState(
+    "اسحب للتبديل · ↑ للقفز · ↓ للانزلاق",
+  );
+
+  const activePlay =
+    isRunning &&
+    !isSplashVisible &&
+    !shopVisible &&
+    !reviveModalVisible &&
+    !isPaused;
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsSplashVisible(false);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setIsClientReady(true), 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!activePlay) return;
+
+    const interval = setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [activePlay]);
 
   const cycleAudioMode = useCallback(() => {
     setAudioMode((previous) => {
@@ -214,6 +224,7 @@ export const Mo7dyAmusementScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      {isClientReady && <MusicAudioController audioMode={audioMode} />}
       <StatusBar style="dark" />
       <View style={styles.gameStage}>
         <AmusementRunnerCanvas
