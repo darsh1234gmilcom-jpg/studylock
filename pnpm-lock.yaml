@@ -32,6 +32,9 @@ importers:
       '@trpc/server':
         specifier: 11.7.2
         version: 11.7.2(typescript@6.0.3)
+      abort-controller:
+        specifier: ^3.0.0
+        version: 3.0.0
       axios:
         specifier: ^1.13.2
         version: 1.13.2
@@ -7462,9 +7465,7 @@ snapshots:
       metro-runtime: 0.87.1
     transitivePeerDependencies:
       - '@babel/core'
-      - bufferutil
       - supports-color
-      - utf-8-validate
 
   '@react-native/normalize-colors@0.74.89': {}
 
